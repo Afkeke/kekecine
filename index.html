@@ -44,7 +44,13 @@ header{text-align:center;padding:28px 16px 8px}
   background:radial-gradient(circle,var(--gold-soft) 3px,transparent 4px) 0 0/22px 10px repeat-x;
   filter:drop-shadow(0 0 4px var(--gold))}
 .tagline{color:var(--muted);margin-top:14px}
-main{max-width:980px;margin:0 auto;padding:18px 16px 60px}
+main{max-width:1280px;margin:0 auto;padding:18px 16px 60px}
+.layout{display:grid;gap:18px}
+@media(min-width:1000px){.layout{grid-template-columns:minmax(0,1fr) 360px;align-items:start}.chat{position:sticky;top:12px}}
+.chat iframe{width:100%;height:min(560px,70vh);border:0;border-radius:8px;margin-top:12px;background:#0b0b0b}
+.chat a{display:inline-block;margin-top:10px;color:var(--gold-soft);font-size:.92rem}
+.ctl{display:flex;gap:8px;align-items:center;color:var(--muted);font-size:.95rem}
+input[type=range]{min-width:110px;padding:0;accent-color:var(--gold)}
 /* Pantalla */
 .screen-wrap{position:relative;margin:18px auto 0}
 .screen{
@@ -91,6 +97,8 @@ input{flex:1;min-width:200px;padding:12px 14px;border-radius:8px;border:1px soli
 </header>
 
 <main>
+<div class="layout">
+<div>
   <div class="screen-wrap">
     <div class="screen muted" id="screen">
       <video id="video" autoplay playsinline muted></video>
@@ -125,16 +133,32 @@ input{flex:1;min-width:200px;padding:12px 14px;border-radius:8px;border:1px soli
         <button id="stop" class="ghost hidden">Detener</button>
         <span class="status"><span class="dot" id="dot"></span><span id="viewers">0 espectadores</span></span>
       </div>
-      <p class="hint">En Brave elige la pestaña de la lista y marca <b>“Compartir audio de la pestaña”</b> para que se escuche el sonido.</p>
+      <p class="hint">En Brave elige la pestaña de la lista y marca <b>“Compartir audio de la pestaña”</b> para que se escuche el sonido. Para más fps, abre esa pestaña en su propia ventana: si queda oculta, el navegador la ralentiza.</p>
     </section>
 
     <!-- Espectador -->
     <section class="card hidden" id="guest">
       <h2>Estás en la sala</h2>
       <p class="status"><span class="dot" id="gdot"></span><span id="gstatus">Conectando…</span></p>
+      <div class="row" style="margin-top:12px">
+        <label class="ctl">Volumen <input type="range" id="vol" min="0" max="1" step="0.01" value="1"></label>
+        <label class="ctl">Eco <input type="range" id="echo" min="0" max="0.5" step="0.01" value="0.15"></label>
+      </div>
       <p class="hint">Cuando el anfitrión comparta una pestaña, aparecerá en la pantalla.</p>
     </section>
   </div>
+</div>
+<aside class="card chat">
+  <h2>Chat de Kick</h2>
+  <div class="row">
+    <input id="chatInput" placeholder="Nombre del canal" aria-label="Canal de Kick" autocomplete="off" autocapitalize="off">
+    <button id="chatGo">Ir</button>
+  </div>
+  <p class="hint" id="chatEmpty">Escribe el canal de Kick (o pega su enlace) para ver su chat aquí. Si eres anfitrión, tus espectadores lo verán también.</p>
+  <iframe id="chatFrame" class="hidden" title="Chat de Kick" allow="clipboard-write"></iframe>
+  <a id="chatOpen" class="hidden" target="_blank" rel="noopener">Abrir en Kick para iniciar sesión y escribir</a>
+</aside>
+</div>
 </main>
 <div class="toast" id="toast"></div>
 
@@ -144,7 +168,8 @@ input{flex:1;min-width:200px;padding:12px 14px;border-radius:8px;border:1px soli
   const $ = id => document.getElementById(id);
   const screen = $('screen'), video = $('video');
   const roomParam = new URLSearchParams(location.search).get('sala');
-  let peer, stream = null;
+  let peer, stream = null, isHost = false, currentChat = '';
+  let actx, master, wet, srcNode, srcStream;
   const guests = new Map(); // id -> { conn, call }
 
   function toast(msg){
@@ -156,7 +181,9 @@ input{flex:1;min-width:200px;padding:12px 14px;border-radius:8px;border:1px soli
   const rand = () => Math.random().toString(36).slice(2, 8);
 
   /* ---------- ANFITRIÓN ---------- */
+  const buildLink = () => location.origin + location.pathname + '?sala=' + peer.id + (currentChat ? '&chat=' + currentChat : '');
   function createRoom(){
+    isHost = true;
     const id = 'kekecine-' + rand();
     peer = new Peer(id);
     peer.on('error', e => {
@@ -164,8 +191,7 @@ input{flex:1;min-width:200px;padding:12px 14px;border-radius:8px;border:1px soli
       toast('Error de conexión: ' + e.type);
     });
     peer.on('open', id => {
-      const url = location.origin + location.pathname + '?sala=' + id;
-      $('link').value = url;
+      $('link').value = buildLink();
       $('idleText').textContent = 'Comparte una pestaña para empezar la función.';
       show('host');
     });
@@ -173,16 +199,45 @@ input{flex:1;min-width:200px;padding:12px 14px;border-radius:8px;border:1px soli
       conn.on('open', () => {
         guests.set(conn.peer, { conn, call: null });
         updateViewers();
+        if (currentChat) conn.send({ t: 'chat', c: currentChat });
         if (stream) callGuest(conn.peer);
       });
       conn.on('close', () => { guests.delete(conn.peer); updateViewers(); });
     });
   }
 
+  /* Calidad: opus estéreo a alto bitrate */
+  const sdpTransform = sdp => {
+    const m = sdp.match(/a=rtpmap:(\d+) opus\/48000\/2/);
+    if (m) sdp = sdp.replace(new RegExp('a=fmtp:' + m[1] + ' '), 'a=fmtp:' + m[1] + ' stereo=1;sprop-stereo=1;maxaveragebitrate=256000;usedtx=0;');
+    return sdp;
+  };
+  /* Menos delay y más fps: bitrate alto, prioridad a los fps, buffer mínimo */
+  function tune(pc){
+    if (!pc) return;
+    pc.getSenders().forEach(async snd => {
+      if (!snd.track) return;
+      const p = snd.getParameters();
+      if (!p.encodings || !p.encodings.length) p.encodings = [{}];
+      if (snd.track.kind === 'video') {
+        p.encodings[0].maxBitrate = 8e6; p.encodings[0].maxFramerate = 60;
+        p.degradationPreference = 'maintain-framerate';
+      } else p.encodings[0].maxBitrate = 256000;
+      try { await snd.setParameters(p); } catch {}
+    });
+    pc.getReceivers().forEach(r => {
+      const ms = r.track.kind === 'video' ? 0 : 60;
+      if ('jitterBufferTarget' in r) try { r.jitterBufferTarget = ms; } catch {}
+      if ('playoutDelayHint' in r) try { r.playoutDelayHint = ms / 1000; } catch {}
+    });
+  }
+  const tuneLater = pc => { setTimeout(() => tune(pc), 600); setTimeout(() => tune(pc), 2500); };
+
   function callGuest(id){
     const g = guests.get(id); if (!g || !stream) return;
     if (g.call) g.call.close();
-    g.call = peer.call(id, stream);
+    g.call = peer.call(id, stream, { sdpTransform });
+    tuneLater(g.call.peerConnection);
   }
   function updateViewers(){
     const n = guests.size;
@@ -191,7 +246,12 @@ input{flex:1;min-width:200px;padding:12px 14px;border-radius:8px;border:1px soli
 
   async function shareTab(){
     try {
-      stream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 30 }, audio: true });
+      stream = await navigator.mediaDevices.getDisplayMedia({
+        video: { frameRate: { ideal: 60, max: 60 }, width: { ideal: 1920 }, height: { ideal: 1080 } },
+        audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 2, sampleRate: 48000 }
+      });
+      stream.getVideoTracks().forEach(t => t.contentHint = 'motion');
+      stream.getAudioTracks().forEach(t => t.contentHint = 'music');
     } catch { return toast('No se compartió ninguna pestaña'); }
     video.srcObject = stream; video.muted = true; setLive(true);
     screen.classList.remove('muted');
@@ -208,8 +268,27 @@ input{flex:1;min-width:200px;padding:12px 14px;border-radius:8px;border:1px soli
   }
 
   /* ---------- ESPECTADOR ---------- */
+  /* Audio del espectador: volumen + eco muy ligero */
+  function initAudio(){
+    actx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'interactive' });
+    master = actx.createGain(); master.gain.value = +$('vol').value;
+    const delay = actx.createDelay(1); delay.delayTime.value = 0.14;
+    const fb = actx.createGain(); fb.gain.value = 0.3;
+    const lp = actx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 3200;
+    wet = actx.createGain(); wet.gain.value = +$('echo').value;
+    delay.connect(lp); lp.connect(wet); lp.connect(fb); fb.connect(delay); wet.connect(master);
+    master.connect(actx.destination);
+    actx.dry = actx.createGain(); actx.dry.connect(master);
+    actx.in = actx.createGain(); actx.in.connect(actx.dry); actx.in.connect(delay);
+  }
+  function connectAudio(s){
+    if (!s.getAudioTracks().length || srcStream === s) return;
+    if (srcNode) srcNode.disconnect();
+    srcNode = actx.createMediaStreamSource(s); srcNode.connect(actx.in); srcStream = s;
+  }
+
   function joinRoom(hostId){
-    show('guest');
+    show('guest'); initAudio();
     $('idleTitle').textContent = 'Esperando función…';
     $('idleText').textContent = 'El anfitrión aún no comparte nada.';
     peer = new Peer();
@@ -219,14 +298,17 @@ input{flex:1;min-width:200px;padding:12px 14px;border-radius:8px;border:1px soli
     peer.on('open', () => {
       const conn = peer.connect(hostId, { reliable: true });
       conn.on('open', () => { $('gstatus').textContent = 'Conectado a la sala'; $('gdot').classList.add('on'); });
-      conn.on('data', d => { if (d && d.t === 'stop') { setLive(false); $('idleTitle').textContent = 'Fin de la función'; $('idleText').textContent = 'Esperando que el anfitrión comparta otra pestaña.'; } });
+      conn.on('data', d => { if (d && d.t === 'chat') loadChat(d.c); if (d && d.t === 'stop') { srcStream = null; setLive(false); $('idleTitle').textContent = 'Fin de la función'; $('idleText').textContent = 'Esperando que el anfitrión comparta otra pestaña.'; } });
       conn.on('close', () => { $('gstatus').textContent = 'Sala cerrada'; $('gdot').classList.remove('on'); setLive(false); });
     });
     peer.on('call', call => {
-      call.answer();
+      call.answer(undefined, { sdpTransform });
       call.on('stream', s => {
-        video.srcObject = s; video.muted = true; setLive(true); screen.classList.add('muted');
+        video.srcObject = s; video.muted = true; setLive(true); // el sonido sale por Web Audio
+        connectAudio(s);
+        screen.classList.toggle('muted', actx.state !== 'running');
         video.play().catch(() => {});
+        tune(call.peerConnection); tuneLater(call.peerConnection);
       });
     });
   }
@@ -239,7 +321,30 @@ input{flex:1;min-width:200px;padding:12px 14px;border-radius:8px;border:1px soli
     try { await navigator.clipboard.writeText($('link').value); toast('Enlace copiado'); }
     catch { $('link').select(); toast('Copia el enlace manualmente'); }
   };
-  $('unmute').onclick = () => { video.muted = false; screen.classList.remove('muted'); video.play(); };
+  $('unmute').onclick = async () => { if (actx) await actx.resume(); screen.classList.remove('muted'); video.play(); };
+  $('vol').oninput = e => { if (master) master.gain.value = +e.target.value; };
+  $('echo').oninput = e => { if (wet) wet.gain.value = +e.target.value; };
+
+  /* ---------- Chat de Kick ---------- */
+  const cleanChannel = v => (v || '').trim().replace(/^https?:\/\/(www\.)?kick\.com\//i, '').split(/[\/?#]/)[0].toLowerCase().replace(/_/g, '-');
+  function loadChat(raw){
+    const name = cleanChannel(raw);
+    if (!/^[a-z0-9-]{3,25}$/.test(name)) return toast('Nombre de canal no válido');
+    currentChat = name; $('chatInput').value = name;
+    $('chatFrame').src = 'https://kick.com/popout/' + name + '/chat';
+    $('chatFrame').classList.remove('hidden'); $('chatEmpty').classList.add('hidden');
+    $('chatOpen').href = 'https://kick.com/' + name; $('chatOpen').classList.remove('hidden');
+  }
+  $('chatGo').onclick = () => {
+    loadChat($('chatInput').value);
+    if (isHost && peer && peer.id && currentChat) {
+      $('link').value = buildLink();
+      guests.forEach(g => g.conn.send({ t: 'chat', c: currentChat }));
+    }
+  };
+  $('chatInput').addEventListener('keydown', e => { if (e.key === 'Enter') $('chatGo').click(); });
+  const chatParam = new URLSearchParams(location.search).get('chat');
+  if (chatParam) loadChat(chatParam);
 
   if (roomParam) joinRoom(roomParam);
 })();
