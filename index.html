@@ -47,7 +47,12 @@ main{max-width:1280px;margin:0 auto;padding:18px 16px 60px}
 .layout>div:first-child{min-width:0}
 @media(min-width:1000px){.layout{grid-template-columns:minmax(0,1fr) 360px;align-items:start}.chat{position:sticky;top:12px}}
 
-.screen-wrap{position:relative;margin:18px auto 0;width:100%}
+.stage{margin-top:18px;display:grid;gap:12px;align-items:center}
+.stage.hascam{grid-template-columns:minmax(0,1fr) minmax(150px,26%)}
+.cam{position:relative;border:2px solid var(--gold);border-radius:8px;overflow:hidden;background:#000;box-shadow:0 0 30px rgba(233,180,76,.3)}
+.cam video{display:block;width:100%;aspect-ratio:16/9;object-fit:contain;background:#000}
+.stage:not(.hascam) .cam{display:none}
+.screen-wrap{position:relative;width:100%;min-width:0}
 .screen{
   position:relative; width:100%; aspect-ratio:16/9; background:#000; border-radius:6px 6px 40% 40%/6px 6px 14px 14px;
   border:2px solid #2b2b2b; overflow:hidden;
@@ -67,6 +72,7 @@ main{max-width:1280px;margin:0 auto;padding:18px 16px 60px}
 .card h2{font-family:var(--title);font-weight:400;font-size:1.25rem;color:var(--gold-soft);margin-bottom:10px}
 .row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
 button{
+  min-height:44px; flex:none;
   font:600 1rem var(--body); cursor:pointer; border:0; border-radius:999px; padding:12px 22px;
   background:var(--gold); color:#2a0710; transition:transform .12s, box-shadow .12s;
 }
@@ -74,12 +80,11 @@ button:hover{transform:translateY(-1px);box-shadow:0 4px 18px rgba(233,180,76,.4
 button.ghost{background:transparent;color:var(--gold-soft);border:1px solid var(--gold)}
 button:disabled{opacity:.45;cursor:not-allowed;transform:none;box-shadow:none}
 button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--ivory);outline-offset:2px}
-input,select{padding:12px 14px;border-radius:8px;border:1px solid rgba(233,180,76,.5);background:#1d070d;color:var(--ivory);font:1rem var(--body)}
-input[type=text],input:not([type]){flex:1;min-width:0}
-input[readonly]{min-width:200px}
+input,select{min-height:44px;padding:10px 14px;border-radius:8px;border:1px solid rgba(233,180,76,.5);background:#1d070d;color:var(--ivory);font:1rem var(--body)}
+.row>input[type=text],.row>input[readonly]{flex:1 1 200px;min-width:0}
 input[type=range]{min-width:110px;padding:0;accent-color:var(--gold);border:0;background:none}
 .ctl{display:flex;gap:8px;align-items:center;color:var(--muted);font-size:.95rem}
-.sm{padding:8px 14px;font-size:.9rem}
+.sm{min-height:36px;padding:6px 14px;font-size:.9rem}
 .status{display:inline-flex;align-items:center;gap:8px;color:var(--muted);font-size:.95rem}
 .dot{width:10px;height:10px;border-radius:50%;background:#777}
 .dot.on{background:#e23b3b;box-shadow:0 0 10px #e23b3b}
@@ -88,9 +93,12 @@ input[type=range]{min-width:110px;padding:0;accent-color:var(--gold);border:0;ba
 .toast.show{opacity:1}
 
 /* Chat propio */
-.chat{display:flex;flex-direction:column;gap:10px}
-.chat h2{margin:0}
-.msgs{height:min(440px,55vh);overflow-y:auto;padding:10px;border-radius:8px;background:#0d0407;border:1px solid rgba(233,180,76,.2);display:flex;flex-direction:column;gap:6px;font-size:.95rem;line-height:1.4;overflow-wrap:anywhere}
+.chat{display:flex;flex-direction:column;gap:10px;min-width:0}
+.chathead{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.chathead h2{margin:0}
+.chathead input{width:min(170px,60%);min-height:38px;padding:6px 12px}
+.chat .row{flex-wrap:nowrap}
+.msgs{height:clamp(240px,45vh,520px);overflow-y:auto;padding:10px;border-radius:8px;background:#0d0407;border:1px solid rgba(233,180,76,.2);display:flex;flex-direction:column;gap:6px;font-size:.95rem;line-height:1.4;overflow-wrap:anywhere}
 .msgs .sys{color:var(--muted);font-style:italic}
 
 /* Pantalla completa */
@@ -99,16 +107,26 @@ input[type=range]{min-width:110px;padding:0;accent-color:var(--gold);border:0;ba
 @media(hover:none){.fsbar{opacity:1}}
 .fsonly{display:none}
 .layout.fs .fsonly{display:inline-flex}
-.layout.fs{height:100vh;gap:0;background:var(--night);grid-template-columns:minmax(0,1fr) 380px;grid-template-rows:minmax(0,100vh)}
+.layout.fs{height:100vh;gap:0;background:var(--night);grid-template-columns:minmax(0,1fr) clamp(250px,32vw,380px);grid-template-rows:minmax(0,100vh)}
 .layout.fs>div:first-child{display:flex;align-items:center;justify-content:center;background:#000}
-.layout.fs .screen-wrap{margin:0;width:min(100%,calc(100vh*16/9))}
-.layout.fs .screen{border-radius:0;box-shadow:none;border:0}
+.layout.fs .stage{margin:0;width:100%;padding:0 8px}
+.layout.fs .stage.hascam{grid-template-columns:minmax(0,1fr) 22%}
+.layout.fs .screen{border-radius:0;box-shadow:none;border:0;max-height:100vh}
 .layout.fs .floor,.layout.fs .panel{display:none}
 .layout.fs .chat{position:static;height:100vh;border-radius:0;overflow:hidden}
 .layout.fs .msgs{flex:1;height:auto;min-height:0}
 .layout.fs.stacked{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}
-.layout.fs.stacked .screen-wrap{width:min(100%,calc(58vh*16/9))}
+.layout.fs.stacked .screen{max-height:50vh}
+.layout.fs.stacked .cam video{max-height:22vh}
 .layout.fs.stacked .chat{height:auto;min-height:0}
+@media(max-width:699px){
+  main{padding:10px 10px 40px}
+  header{padding:16px 10px 4px}
+  .marquee{padding:10px 20px 8px}
+  .card{padding:12px 14px}
+  .stage.hascam,.layout.fs .stage.hascam{grid-template-columns:1fr}
+  .cam{width:100%;max-width:340px;justify-self:center}
+}
 @media (prefers-reduced-motion:reduce){.marquee h1{animation:none}button{transition:none}}
 </style>
 </head>
@@ -120,6 +138,7 @@ input[type=range]{min-width:110px;padding:0;accent-color:var(--gold);border:0;ba
 <main>
 <div class="layout">
 <div>
+  <div class="stage" id="stage">
   <div class="screen-wrap">
     <div class="fsbar">
       <button class="ghost sm" id="fsBtn">⛶ Pantalla completa</button>
@@ -132,6 +151,8 @@ input[type=range]{min-width:110px;padding:0;accent-color:var(--gold);border:0;ba
       <button class="unmute" id="unmute">🔊 Activar sonido</button>
     </div>
     <div class="floor"></div>
+  </div>
+  <div class="cam" id="camBox"><video id="camVideo" autoplay playsinline muted></video></div>
   </div>
 
   <div class="panel">
@@ -150,6 +171,10 @@ input[type=range]{min-width:110px;padding:0;accent-color:var(--gold);border:0;ba
         </label>
         <button id="share">📺 Compartir pestaña</button>
         <button id="stop" class="ghost hidden">Detener</button>
+      </div>
+      <div class="row" style="margin-top:12px">
+        <button id="camBtn" class="ghost">📷 Cámara (OBS)</button>
+        <select id="camSel" class="hidden" aria-label="Cámara"></select>
         <span class="status"><span class="dot" id="dot"></span><span id="viewers">0 espectadores</span></span>
       </div>
     </section>
@@ -165,9 +190,11 @@ input[type=range]{min-width:110px;padding:0;accent-color:var(--gold);border:0;ba
 </div>
 
 <aside class="card chat">
-  <h2>Chat</h2>
+  <div class="chathead">
+    <h2>Chat</h2>
+    <input type="text" id="nick" maxlength="20" placeholder="Tu nombre" aria-label="Tu nombre" autocomplete="off">
+  </div>
   <div class="msgs" id="msgs" aria-live="polite"><div class="sys">Crea o entra a una sala para chatear.</div></div>
-  <input type="text" id="nick" maxlength="20" placeholder="Tu nombre" aria-label="Tu nombre" autocomplete="off">
   <div class="row">
     <input type="text" id="msg" maxlength="300" placeholder="Escribe un mensaje" aria-label="Mensaje" autocomplete="off" disabled>
     <button id="send" disabled>Enviar</button>
@@ -183,7 +210,7 @@ input[type=range]{min-width:110px;padding:0;accent-color:var(--gold);border:0;ba
   const $ = id => document.getElementById(id);
   const screen = $('screen'), video = $('video'), layout = document.querySelector('.layout');
   const roomParam = new URLSearchParams(location.search).get('sala');
-  let peer, stream = null, isHost = false, hostConn = null;
+  let peer, stream = null, camStream = null, isHost = false, hostConn = null;
   let actx, master, wet, srcNode, srcStream;
   const guests = new Map(); // id -> { conn, call }
   const history = [];
@@ -214,14 +241,15 @@ input[type=range]{min-width:110px;padding:0;accent-color:var(--gold);border:0;ba
     });
     return out.join('\r\n');
   };
-  function tune(pc){
+  function tune(pc, cap){
     if (!pc) return;
+    cap = cap || kbps();
     pc.getSenders().forEach(async snd => {
       if (!snd.track) return;
       const p = snd.getParameters();
       if (!p.encodings || !p.encodings.length) p.encodings = [{}];
       if (snd.track.kind === 'video') {
-        p.encodings[0].maxBitrate = kbps() * 1000; p.encodings[0].maxFramerate = 60;
+        p.encodings[0].maxBitrate = cap * 1000; p.encodings[0].maxFramerate = 60;
         p.encodings[0].scaleResolutionDownBy = 1;
         p.degradationPreference = 'balanced';
       } else p.encodings[0].maxBitrate = 256000;
@@ -233,7 +261,7 @@ input[type=range]{min-width:110px;padding:0;accent-color:var(--gold);border:0;ba
       if ('playoutDelayHint' in r) try { r.playoutDelayHint = ms / 1000; } catch {}
     });
   }
-  const tuneLater = pc => { setTimeout(() => tune(pc), 600); setTimeout(() => tune(pc), 2500); };
+  const tuneLater = (pc, cap) => { setTimeout(() => tune(pc, cap), 600); setTimeout(() => tune(pc, cap), 2500); };
 
   /* ---------- Chat propio (el anfitrión retransmite) ---------- */
   const nick = () => $('nick').value.trim().slice(0, 20) || 'Invitado';
@@ -281,6 +309,7 @@ input[type=range]{min-width:110px;padding:0;accent-color:var(--gold);border:0;ba
         updateViewers();
         conn.send({ t: 'hist', list: history });
         if (stream) callGuest(conn.peer);
+        if (camStream) callCam(conn.peer);
       });
       conn.on('data', d => {
         const g = guests.get(conn.peer); const now = Date.now();
@@ -297,6 +326,40 @@ input[type=range]{min-width:110px;padding:0;accent-color:var(--gold);border:0;ba
     if (g.call) g.call.close();
     g.call = peer.call(id, stream, { sdpTransform: makeSdp(kbps()) });
     tuneLater(g.call.peerConnection);
+  }
+  function callCam(id){
+    const g = guests.get(id); if (!g || !camStream) return;
+    if (g.camCall) g.camCall.close();
+    g.camCall = peer.call(id, camStream, { metadata: { kind: 'cam' }, sdpTransform: makeSdp(3000) });
+    tuneLater(g.camCall.peerConnection, 3000);
+  }
+  /* Cámara (por ejemplo OBS Virtual Camera) al lado de la transmisión */
+  async function listCams(){
+    try { (await navigator.mediaDevices.getUserMedia({ video: true })).getTracks().forEach(t => t.stop()); }
+    catch { toast('Permite el acceso a la cámara'); return false; }
+    const devs = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput');
+    const sel = $('camSel'); sel.textContent = '';
+    devs.forEach((d, i) => { const o = document.createElement('option'); o.value = d.deviceId; o.textContent = d.label || 'Cámara ' + (i + 1); sel.append(o); });
+    const obs = devs.find(d => /obs/i.test(d.label)); if (obs) sel.value = obs.deviceId;
+    sel.classList.remove('hidden');
+    return devs.length > 0;
+  }
+  async function startCam(){
+    stopCam(true);
+    try {
+      camStream = await navigator.mediaDevices.getUserMedia({ video: { deviceId: { exact: $('camSel').value }, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } }, audio: false });
+    } catch { return toast('No se pudo abrir la cámara'); }
+    $('camVideo').srcObject = camStream; $('stage').classList.add('hascam');
+    $('camBtn').textContent = '📷 Quitar cámara';
+    camStream.getVideoTracks()[0].addEventListener('ended', () => stopCam());
+    guests.forEach((_, id) => callCam(id));
+  }
+  function stopCam(silent){
+    if (camStream) camStream.getTracks().forEach(t => t.stop());
+    camStream = null; $('camVideo').srcObject = null;
+    if (silent) return;
+    $('stage').classList.remove('hascam'); $('camBtn').textContent = '📷 Cámara (OBS)';
+    guests.forEach(g => { if (g.camCall) g.camCall.close(); g.camCall = null; g.conn.send({ t: 'camstop' }); });
   }
   function updateViewers(){
     const n = guests.size;
@@ -358,6 +421,7 @@ input[type=range]{min-width:110px;padding:0;accent-color:var(--gold);border:0;ba
         if (!d) return;
         if (d.t === 'msg') addMsg({ n: String(d.n), m: String(d.m) });
         else if (d.t === 'hist') (d.list || []).forEach(m => addMsg(m));
+        else if (d.t === 'camstop') { $('camVideo').srcObject = null; $('stage').classList.remove('hascam'); }
         else if (d.t === 'stop') {
           srcStream = null; setLive(false);
           $('idleTitle').textContent = 'Fin de la función';
@@ -366,6 +430,14 @@ input[type=range]{min-width:110px;padding:0;accent-color:var(--gold);border:0;ba
       conn.on('close', () => { $('gstatus').textContent = 'Sala cerrada'; $('gdot').classList.remove('on'); setLive(false); $('msg').disabled = true; $('send').disabled = true; });
     });
     peer.on('call', call => {
+      if (call.metadata && call.metadata.kind === 'cam') {
+        call.answer(undefined, { sdpTransform: makeSdp(3000) });
+        call.on('stream', s => {
+          $('camVideo').srcObject = s; $('stage').classList.add('hascam');
+          $('camVideo').play().catch(() => {}); tune(call.peerConnection);
+        });
+        return;
+      }
       call.answer(undefined, { sdpTransform: makeSdp(20000) });
       call.on('stream', s => {
         video.srcObject = s; video.muted = true; setLive(true);
@@ -381,6 +453,12 @@ input[type=range]{min-width:110px;padding:0;accent-color:var(--gold);border:0;ba
   $('create').onclick = createRoom;
   $('share').onclick = shareTab;
   $('stop').onclick = stopShare;
+  $('camBtn').onclick = async () => {
+    if (camStream) return stopCam();
+    if ($('camSel').classList.contains('hidden') && !(await listCams())) return;
+    startCam();
+  };
+  $('camSel').onchange = startCam;
   $('quality').onchange = () => guests.forEach(g => g.call && tune(g.call.peerConnection));
   $('copy').onclick = async () => {
     try { await navigator.clipboard.writeText($('link').value); toast('Enlace copiado'); }
