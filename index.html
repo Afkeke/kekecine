@@ -87,6 +87,25 @@ input{flex:1;min-width:200px;padding:12px 14px;border-radius:8px;border:1px soli
 .hidden{display:none!important}
 .toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0));transform:translateX(-50%);background:var(--gold);color:#2a0710;padding:10px 18px;border-radius:999px;font-weight:600;opacity:0;pointer-events:none;transition:opacity .2s}
 .toast.show{opacity:1}
+select{font:600 .95rem var(--body);padding:10px 12px;border-radius:8px;background:#1d070d;color:var(--ivory);border:1px solid rgba(233,180,76,.5)}
+.sm{padding:8px 14px;font-size:.9rem}
+.fsbar{position:absolute;z-index:5;top:10px;left:10px;display:flex;gap:8px;align-items:center;padding:6px;border-radius:999px;background:rgba(18,6,10,.8);opacity:0;transition:opacity .2s}
+.screen-wrap:hover .fsbar,.fsbar:focus-within{opacity:1}
+@media(hover:none){.fsbar{opacity:1}}
+.fsonly{display:none}
+.layout.fs .fsonly{display:inline-flex}
+/* Pantalla completa: stream a la izquierda, chat al lado */
+.layout.fs{height:100vh;gap:0;background:var(--night);grid-template-columns:minmax(0,1fr) 380px;grid-template-rows:100vh}
+.layout.fs>div:first-child{display:grid;place-items:center;min-width:0}
+.layout.fs .screen-wrap{margin:0;width:min(100%,calc(100vh*16/9))}
+.layout.fs .floor,.layout.fs .panel{display:none}
+.layout.fs .chat{position:static;height:100vh;border-radius:0;display:flex;flex-direction:column;overflow:hidden}
+.layout.fs .chat iframe{flex:1;height:auto;min-height:0}
+/* Variante: stream arriba, chat debajo */
+.layout.fs.stacked{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}
+.layout.fs.stacked>div:first-child{background:#000}
+.layout.fs.stacked .screen-wrap{width:min(100%,calc(58vh*16/9))}
+.layout.fs.stacked .chat{height:auto;min-height:0}
 @media (prefers-reduced-motion:reduce){.marquee h1{animation:none}button{transition:none}}
 </style>
 </head>
@@ -100,6 +119,11 @@ input{flex:1;min-width:200px;padding:12px 14px;border-radius:8px;border:1px soli
 <div class="layout">
 <div>
   <div class="screen-wrap">
+    <div class="fsbar">
+      <button class="ghost sm" id="fsBtn">⛶ Pantalla completa</button>
+      <button class="ghost sm fsonly" id="layoutBtn">Chat abajo</button>
+      <label class="ctl fsonly" id="vol2wrap">🔊 <input type="range" id="vol2" min="0" max="1" step="0.01" value="1" aria-label="Volumen"></label>
+    </div>
     <div class="screen muted" id="screen">
       <video id="video" autoplay playsinline muted></video>
       <div class="idle" id="idle">
@@ -129,6 +153,9 @@ input{flex:1;min-width:200px;padding:12px 14px;border-radius:8px;border:1px soli
         <button id="copy">Copiar enlace</button>
       </div>
       <div class="row" style="margin-top:14px">
+        <label class="ctl">Calidad
+          <select id="quality"><option value="6">Normal (6 Mbps)</option><option value="12" selected>Alta (12 Mbps)</option><option value="20">Máxima (20 Mbps, 1440p)</option></select>
+        </label>
         <button id="share">📺 Compartir pestaña</button>
         <button id="stop" class="ghost hidden">Detener</button>
         <span class="status"><span class="dot" id="dot"></span><span id="viewers">0 espectadores</span></span>
@@ -156,7 +183,11 @@ input{flex:1;min-width:200px;padding:12px 14px;border-radius:8px;border:1px soli
   </div>
   <p class="hint" id="chatEmpty">Escribe el canal de Kick (o pega su enlace) para ver su chat aquí. Si eres anfitrión, tus espectadores lo verán también.</p>
   <iframe id="chatFrame" class="hidden" title="Chat de Kick" allow="clipboard-write"></iframe>
-  <a id="chatOpen" class="hidden" target="_blank" rel="noopener">Abrir en Kick para iniciar sesión y escribir</a>
+  <div class="row hidden" id="chatTools" style="margin-top:10px">
+    <button class="ghost sm" id="chatPop">Abrir chat en ventana</button>
+    <button class="ghost sm" id="chatLogin">Iniciar sesión en Kick</button>
+  </div>
+  <p class="hint hidden" id="chatHelp">Google no deja iniciar sesión dentro de otra página (por eso sale el error). Inicia sesión en Kick en su propia pestaña y pulsa <b>Ir</b> para recargar. Si aún no puedes escribir, en Brave toca el león (Shields) y permite las cookies para este sitio. Con <b>Abrir chat en ventana</b> siempre puedes escribir.</p>
 </aside>
 </div>
 </main>
@@ -183,7 +214,7 @@ input{flex:1;min-width:200px;padding:12px 14px;border-radius:8px;border:1px soli
   /* ---------- ANFITRIÓN ---------- */
   const buildLink = () => location.origin + location.pathname + '?sala=' + peer.id + (currentChat ? '&chat=' + currentChat : '');
   function createRoom(){
-    isHost = true;
+    isHost = true; $('vol2wrap').classList.add('hidden');
     const id = 'kekecine-' + rand();
     peer = new Peer(id);
     peer.on('error', e => {
@@ -207,11 +238,25 @@ input{flex:1;min-width:200px;padding:12px 14px;border-radius:8px;border:1px soli
   }
 
   /* Calidad: opus estéreo a alto bitrate */
-  const sdpTransform = sdp => {
+  const kbps = () => +$('quality').value * 1000;
+  const makeSdp = vb => sdp => {
     const m = sdp.match(/a=rtpmap:(\d+) opus\/48000\/2/);
     if (m) sdp = sdp.replace(new RegExp('a=fmtp:' + m[1] + ' '), 'a=fmtp:' + m[1] + ' stereo=1;sprop-stereo=1;maxaveragebitrate=256000;usedtx=0;');
-    return sdp;
+    // Video: que arranque ya en alta calidad en vez de subir poco a poco
+    const xg = 'x-google-min-bitrate=' + Math.round(vb * .2) + ';x-google-start-bitrate=' + Math.round(vb * .5) + ';x-google-max-bitrate=' + vb;
+    const lines = sdp.split('\r\n'), vpt = new Set(), hasF = new Set(), out = [];
+    lines.forEach(l => { const r = l.match(/^a=rtpmap:(\d+) (VP8|VP9|H264|AV1)\/90000/); if (r) vpt.add(r[1]); });
+    lines.forEach(l => { const f = l.match(/^a=fmtp:(\d+) /); if (f && vpt.has(f[1])) hasF.add(f[1]); });
+    lines.forEach(l => {
+      const f = l.match(/^a=fmtp:(\d+) /);
+      if (f && vpt.has(f[1])) return out.push(l + ';' + xg);
+      out.push(l);
+      const r = l.match(/^a=rtpmap:(\d+) (VP8|VP9|H264|AV1)\/90000/);
+      if (r && !hasF.has(r[1])) out.push('a=fmtp:' + r[1] + ' ' + xg);
+    });
+    return out.join('\r\n');
   };
+
   /* Menos delay y más fps: bitrate alto, prioridad a los fps, buffer mínimo */
   function tune(pc){
     if (!pc) return;
@@ -220,8 +265,9 @@ input{flex:1;min-width:200px;padding:12px 14px;border-radius:8px;border:1px soli
       const p = snd.getParameters();
       if (!p.encodings || !p.encodings.length) p.encodings = [{}];
       if (snd.track.kind === 'video') {
-        p.encodings[0].maxBitrate = 8e6; p.encodings[0].maxFramerate = 60;
-        p.degradationPreference = 'maintain-framerate';
+        p.encodings[0].maxBitrate = kbps() * 1000; p.encodings[0].maxFramerate = 60;
+        p.encodings[0].scaleResolutionDownBy = 1;
+        p.degradationPreference = 'balanced';
       } else p.encodings[0].maxBitrate = 256000;
       try { await snd.setParameters(p); } catch {}
     });
@@ -236,7 +282,7 @@ input{flex:1;min-width:200px;padding:12px 14px;border-radius:8px;border:1px soli
   function callGuest(id){
     const g = guests.get(id); if (!g || !stream) return;
     if (g.call) g.call.close();
-    g.call = peer.call(id, stream, { sdpTransform });
+    g.call = peer.call(id, stream, { sdpTransform: makeSdp(kbps()) });
     tuneLater(g.call.peerConnection);
   }
   function updateViewers(){
@@ -247,7 +293,7 @@ input{flex:1;min-width:200px;padding:12px 14px;border-radius:8px;border:1px soli
   async function shareTab(){
     try {
       stream = await navigator.mediaDevices.getDisplayMedia({
-        video: { frameRate: { ideal: 60, max: 60 }, width: { ideal: 1920 }, height: { ideal: 1080 } },
+        video: { frameRate: { ideal: 60, max: 60 }, width: { ideal: kbps() >= 20000 ? 2560 : 1920 }, height: { ideal: kbps() >= 20000 ? 1440 : 1080 } },
         audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 2, sampleRate: 48000 }
       });
       stream.getVideoTracks().forEach(t => t.contentHint = 'motion');
@@ -302,7 +348,7 @@ input{flex:1;min-width:200px;padding:12px 14px;border-radius:8px;border:1px soli
       conn.on('close', () => { $('gstatus').textContent = 'Sala cerrada'; $('gdot').classList.remove('on'); setLive(false); });
     });
     peer.on('call', call => {
-      call.answer(undefined, { sdpTransform });
+      call.answer(undefined, { sdpTransform: makeSdp(20000) });
       call.on('stream', s => {
         video.srcObject = s; video.muted = true; setLive(true); // el sonido sale por Web Audio
         connectAudio(s);
@@ -322,7 +368,27 @@ input{flex:1;min-width:200px;padding:12px 14px;border-radius:8px;border:1px soli
     catch { $('link').select(); toast('Copia el enlace manualmente'); }
   };
   $('unmute').onclick = async () => { if (actx) await actx.resume(); screen.classList.remove('muted'); video.play(); };
-  $('vol').oninput = e => { if (master) master.gain.value = +e.target.value; };
+  const setVol = v => { $('vol').value = v; $('vol2').value = v; if (master) master.gain.value = +v; };
+  $('vol').oninput = e => setVol(e.target.value);
+  $('vol2').oninput = e => setVol(e.target.value);
+  $('quality').onchange = () => guests.forEach(g => g.call && tune(g.call.peerConnection));
+
+  /* ---------- Pantalla completa: stream + chat ---------- */
+  const layout = document.querySelector('.layout');
+  $('fsBtn').onclick = () => {
+    if (document.fullscreenElement) return document.exitFullscreen();
+    (layout.requestFullscreen || layout.webkitRequestFullscreen).call(layout);
+  };
+  $('layoutBtn').onclick = () => {
+    const st = layout.classList.toggle('stacked');
+    $('layoutBtn').textContent = st ? 'Chat al lado' : 'Chat abajo';
+  };
+  document.addEventListener('fullscreenchange', () => {
+    const on = !!document.fullscreenElement;
+    layout.classList.toggle('fs', on);
+    if (on) { const st = innerHeight > innerWidth; layout.classList.toggle('stacked', st); $('layoutBtn').textContent = st ? 'Chat al lado' : 'Chat abajo'; }
+    $('fsBtn').textContent = on ? 'Salir' : '⛶ Pantalla completa';
+  });
   $('echo').oninput = e => { if (wet) wet.gain.value = +e.target.value; };
 
   /* ---------- Chat de Kick ---------- */
@@ -333,7 +399,7 @@ input{flex:1;min-width:200px;padding:12px 14px;border-radius:8px;border:1px soli
     currentChat = name; $('chatInput').value = name;
     $('chatFrame').src = 'https://kick.com/popout/' + name + '/chat';
     $('chatFrame').classList.remove('hidden'); $('chatEmpty').classList.add('hidden');
-    $('chatOpen').href = 'https://kick.com/' + name; $('chatOpen').classList.remove('hidden');
+    $('chatTools').classList.remove('hidden'); $('chatHelp').classList.remove('hidden');
   }
   $('chatGo').onclick = () => {
     loadChat($('chatInput').value);
@@ -342,6 +408,8 @@ input{flex:1;min-width:200px;padding:12px 14px;border-radius:8px;border:1px soli
       guests.forEach(g => g.conn.send({ t: 'chat', c: currentChat }));
     }
   };
+  $('chatPop').onclick = () => currentChat && window.open('https://kick.com/popout/' + currentChat + '/chat', 'kickchat', 'width=420,height=720');
+  $('chatLogin').onclick = () => window.open('https://kick.com/', '_blank', 'noopener');
   $('chatInput').addEventListener('keydown', e => { if (e.key === 'Enter') $('chatGo').click(); });
   const chatParam = new URLSearchParams(location.search).get('chat');
   if (chatParam) loadChat(chatParam);
