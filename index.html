@@ -108,7 +108,8 @@ input[type=range]{min-width:110px;padding:0;accent-color:var(--gold);border:0;ba
 .fsonly{display:none}
 .layout.fs .fsonly{display:inline-flex}
 .layout.fs{height:100vh;gap:0;background:var(--night);grid-template-columns:minmax(0,1fr) clamp(250px,32vw,380px);grid-template-rows:minmax(0,100vh)}
-.layout.fs>div:first-child{display:flex;align-items:center;justify-content:center;background:#000}
+.layout.fs{align-items:stretch}
+.layout.fs>div:first-child{display:flex;align-items:center;justify-content:center;background:#000;height:100%;align-self:stretch}
 .layout.fs .stage{margin:0;width:100%;padding:0 8px}
 .layout.fs .stage.hascam{grid-template-columns:minmax(0,1fr) 22%}
 .layout.fs .screen{border-radius:0;box-shadow:none;border:0;max-height:100vh}
@@ -116,6 +117,7 @@ input[type=range]{min-width:110px;padding:0;accent-color:var(--gold);border:0;ba
 .layout.fs .chat{position:static;height:100vh;border-radius:0;overflow:hidden}
 .layout.fs .msgs{flex:1;height:auto;min-height:0}
 .layout.fs.stacked{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}
+.layout.fs.stacked>div:first-child{height:auto}
 .layout.fs.stacked .screen{max-height:50vh}
 .layout.fs.stacked .cam video{max-height:22vh}
 .layout.fs.stacked .chat{height:auto;min-height:0}
